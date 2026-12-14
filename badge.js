@@ -12,8 +12,10 @@ const LOCAL_KEYWORDS = [
 
 // Metnin yerel ürün belirteci olup olmadığını kontrol et
 function isLocalBadgeText(text) {
-  if (!text || text.length > 25) return false;
-  const cleanText = text.trim().toLowerCase();
+  if (typeof text !== "string") return false;
+  // \s kümesi NBSP'yi de kapsar; sınırlama normalize metne uygulanır.
+  const cleanText = text.trim().replace(/\s+/g, " ").toLocaleLowerCase("tr");
+  if (!cleanText || cleanText.length > 25) return false;
   return LOCAL_KEYWORDS.some((kw) => {
     if (cleanText === kw || cleanText === `[${kw}]`) return true;
     // Tek kelimelik belirteçler ("local", "yerel") cümle içinde geçebilir, sadece tam eşleşir
