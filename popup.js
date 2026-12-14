@@ -6,15 +6,24 @@ const countDisplay = document.getElementById("countDisplay");
 const contentArea = document.getElementById("contentArea");
 
 // Başlangıç ayarlarını yükle
+// Ayarlar gelmeden kaydedilmiş durumu yansıtıyormuş gibi görünmemek için
+// kontroller devre dışı başlar; sayaç da gerçek sayı gelene kadar nötr kalır.
+let settingsReady = false;
+toggleFilter.disabled = true;
+setModeButtonsDisabled(true);
+countDisplay.textContent = "–";
+
 chrome.storage.sync.get(
   {
     enabled: true,
     mode: "hide"
   },
   (items) => {
+    settingsReady = true;
     toggleFilter.checked = items.enabled;
     updateModeUI(items.mode);
     updateEnabledUI(items.enabled);
+    toggleFilter.disabled = false;
   }
 );
 
@@ -55,6 +64,7 @@ chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
 
 // Aç/Kapa anahtarı değiştiğinde
 toggleFilter.addEventListener("change", () => {
+  if (!settingsReady) return;
   const isEnabled = toggleFilter.checked;
   chrome.storage.sync.set({ enabled: isEnabled });
   updateEnabledUI(isEnabled);
@@ -67,11 +77,21 @@ function updateEnabledUI(isEnabled) {
   } else {
     contentArea.classList.add("disabled");
   }
+  // Filtre kapalıyken (veya ayarlar henüz yüklenmemişken) mod butonları
+  // yalnızca görsel olarak soluklaşmakla kalmaz, yerel olarak da devre dışı kalır.
+  setModeButtonsDisabled(!settingsReady || !isEnabled);
+}
+
+function setModeButtonsDisabled(disabled) {
+  modeGroup.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.disabled = disabled;
+  });
 }
 
 // Mod butonları (Tamamen Gizle / Soluklaştır)
 modeGroup.querySelectorAll(".mode-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
+    if (!settingsReady || !toggleFilter.checked) return;
     const mode = btn.getAttribute("data-mode");
     updateModeUI(mode);
     chrome.storage.sync.set({ mode: mode });
