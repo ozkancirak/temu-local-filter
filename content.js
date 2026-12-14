@@ -8,6 +8,8 @@
   };
 
   let debounceTimer = null;
+  // Sync ayarları gelene kadar varsayılanlarla filtreleme yapılmaz
+  let settingsLoaded = false;
 
   // Ayarları hafızaya yükle
   chrome.storage.sync.get(
@@ -18,7 +20,16 @@
     (items) => {
       config.enabled = items.enabled;
       config.mode = items.mode;
+      settingsLoaded = true;
 
+      // İzleme ve tek seferlik ilk tarama ancak kayıtlı ayarlar geldikten sonra başlar
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ["data-goods-id", "goods-id"]
+      });
       if (config.enabled) {
         runFilter();
       }
@@ -40,7 +51,7 @@
       needsReapply = true;
     }
 
-    if (needsReapply) {
+    if (needsReapply && settingsLoaded) {
       clearAllModifications();
       if (config.enabled) {
         runFilter();
@@ -112,7 +123,7 @@
 
   // Filtreleme fonksiyonu: yalnızca verilen köklerin altını tarar
   function runFilter(roots = [document.body]) {
-    if (!config.enabled) return;
+    if (!settingsLoaded || !config.enabled) return;
 
     roots.forEach((root) => {
       findLocalBadges(root).forEach((el) => {
@@ -181,7 +192,7 @@
   }
 
   const observer = new MutationObserver((records) => {
-    if (!config.enabled) return;
+    if (!settingsLoaded || !config.enabled) return;
 
     records.forEach((r) => {
       if (r.type === "childList") r.addedNodes.forEach(queueNode);
@@ -198,17 +209,6 @@
     }, 120);
   });
 
-  observer.observe(document.body, {
-    childList: true,
-    subtree: true,
-    characterData: true,
-    attributes: true,
-    attributeFilter: ["data-goods-id", "goods-id"]
-  });
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", () => runFilter());
-  } else {
-    runFilter();
-  }
+  // İlk tarama ve DOM izleme, yukarıdaki storage.sync.get geri çağrısında başlar
+  // (manifest "document_idle" ile çalışır, DOM hazırdır)
 })();
