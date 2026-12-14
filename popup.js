@@ -19,14 +19,33 @@ chrome.storage.sync.get(
 );
 
 // Aktif sekmedeki gizlenen ürün sayısını öğren (Kesin sayı)
+let activeTabId;
+let hasLiveCount = false;
+
+// Popup açıkken aktif sekmeden gelen canlı güncellemeleri dinle
+chrome.runtime.onMessage.addListener((message, sender) => {
+  if (
+    !activeTabId ||
+    message?.action !== "UPDATE_COUNT" ||
+    sender?.tab?.id !== activeTabId ||
+    typeof message.count !== "number"
+  )
+    return;
+  hasLiveCount = true;
+  countDisplay.textContent = message.count.toString();
+});
+
 chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-  const activeTabId = tabs[0]?.id;
+  activeTabId = tabs[0]?.id;
   if (activeTabId) {
     chrome.tabs.sendMessage(activeTabId, { action: "GET_COUNT" }, (response) => {
+      // Canlı güncelleme geldiyse geç gelen yanıt onu ezmemeli
+      if (hasLiveCount) return;
       if (!chrome.runtime.lastError && response && typeof response.count === "number") {
         countDisplay.textContent = response.count.toString();
       } else {
         chrome.action.getBadgeText({ tabId: activeTabId }, (badgeText) => {
+          if (hasLiveCount) return;
           countDisplay.textContent = badgeText || "0";
         });
       }
