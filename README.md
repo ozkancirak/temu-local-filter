@@ -21,12 +21,12 @@
 
 ## Özellikler
 
-- **Dinamik DOM Filtreleme:** Sayfa kaydırıldıkça yüklenen ürün kartlarını `MutationObserver` ile yalnızca değişen düğümleri tarayarak gecikmesiz filtreler.
-- **Yerel Etiket Algılama:** `[Yerel]`, `Local`, `TR Depo` ve benzeri yerel depo etiketlerini tespit eder.
-- **İki Farklı Çalışma Modu:**
-  - *Tamamen Gizle:* Yerel ürün kartını DOM üzerinde gizleyerek ızgara (grid) düzenini korur.
-  - *Soluklaştır:* Ürünü yarı saydam ve gri yapar, üzerine gelindiğinde ürün incelenebilir.
-- **Sayaç Rozeti:** Sayfada filtrelenen yerel ürün adedini uzantı simgesi ve açılır menüde gösterir.
+- **Otomatik filtreleme** — Sayfayı kaydırdıkça yüklenen ürünleri algılar. İlk değişiklikten itibaren 120 ms boyunca gelen değişiklikleri bir araya getirir ve etkilenen kartları toplu olarak kontrol eder.
+- **Etiket algılama** — `[Yerel]`, `Local`, `YEREL SATICI` ve `TR Depo` gibi etiketleri tanır. Türkçe büyük ve küçük harfleri dikkate alır, fazladan boşlukları yok sayar.
+- **Tamamen Gizle** — Yerel ürün kartlarını gizler.
+- **Soluklaştır** — Yerel ürünleri gri ve yarı saydam gösterir, üzerlerine “Yerel Ürün” etiketi ekler. Fareyi kartın üzerine getirdiğinizde ürün belirginleşir.
+- **Canlı sayaç** — Uzantı simgesindeki rozet ve açılır menü, etkin sekmede filtrelenen ürün sayısını gösterir. Temu dışındaki sayfalarda menüde “Filtre yalnızca Temu sayfalarında çalışır.” mesajı görünür.
+- **Sistem teması** — Türkçe açılır menü, sistemin açık veya koyu tema tercihine uyum sağlar.
 - **Gizlilik:** Ürün bilgisi toplamaz, yönlendirme (affiliate) kodu veya analitik içermez ve uzantı kendisi ağ isteği göndermez. Ayarlar `chrome.storage.sync` içinde saklanır; tarayıcı eşitlemesi açıksa açık/kapalı ve mod tercihleri tarayıcılar arasında eşitlenebilir.
 
 ## Kurulum
@@ -39,6 +39,12 @@
    - Edge: `edge://extensions`
 3. Sağ üstteki **Geliştirici modu** anahtarını etkinleştirin.
 4. **Paketlenmemiş öğe yükle** butonuna tıklayarak arşivden çıkardığınız klasörü seçin.
+
+> İndirme bağlantısı v1.0.2 paketine gider. Yukarıda anlatılan özelliklerin bazıları henüz yalnızca bu depodaki güncel kaynak kodda bulunur.
+
+## Geliştirme
+
+Node.js yüklüyse proje klasöründe `node --test` komutunu çalıştırın. Ek paket kurmanız gerekmez.
 
 ## Teşekkür
 
