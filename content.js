@@ -59,13 +59,33 @@
     }
   });
 
+  const PRODUCT_LINK = 'a[href*="goods_id"], a[href*="/goods.html"], a[href*="goods-"], a[href*="-g-"]';
+
+  // Aynı ürüne tekrarlanan bağlantılar (örn. görsel + başlık) tek ürün sayılır
+  function hasMultipleProducts(container) {
+    const seen = new Set();
+    for (const el of container.querySelectorAll(`[data-goods-id], [goods-id], ${PRODUCT_LINK}`)) {
+      const id = el.getAttribute("data-goods-id") || el.getAttribute("goods-id");
+      const href = el.getAttribute("href");
+      if (id) seen.add(id);
+      if (href) {
+        const match = href.match(/[?&]goods_id=([^&#]+)/) || href.match(/(?:goods-|-g-)(\d+)/);
+        if (match) seen.add(match[1]);
+        else if (!id) seen.add(href.split(/[?#]/)[0]);
+      }
+      if (seen.size > 1) return true;
+    }
+    return false;
+  }
+
   // Ürün kartının en dış grid/liste kapsayıcısını bulma
   function findProductCard(badgeElement) {
     let cardCandidate = badgeElement.closest(
       '[data-goods-id], [goods-id], div[role="group"], .goods-item, article'
     );
 
-    if (cardCandidate) {
+    // Aday zaten paylaşılan çok ürünlü kapsayıcıysa ona tırmanma; fallback tek kartı denesin
+    if (cardCandidate && !hasMultipleProducts(cardCandidate)) {
       let current = cardCandidate;
       while (
         current.parentElement &&
@@ -84,6 +104,11 @@
           return current;
         }
 
+        // Sonraki ata paylaşılan çok ürünlü kapsayıcıysa tırmanış burada dursun
+        if (hasMultipleProducts(parent)) {
+          return current;
+        }
+
         current = parent;
       }
       return cardCandidate;
@@ -91,18 +116,10 @@
 
     let current = badgeElement.parentElement;
     while (current && current !== document.body && current !== document.documentElement) {
-      if (
-        current.querySelector &&
-        (current.querySelector('a[href*="goods_id"]') ||
-          current.querySelector('a[href*="/goods.html"]') ||
-          current.querySelector('a[href*="goods-"]'))
-      ) {
-        const parent = current.parentElement;
-        if (parent) {
-          const parentDisplay = window.getComputedStyle(parent).display;
-          if (parentDisplay === "grid" || (parentDisplay === "flex" && parent.children.length > 2)) {
-            return current;
-          }
+      if (current.querySelector(PRODUCT_LINK)) {
+        // İlk bağlantılı ata birden çok ürün içeriyorsa üst atalar da çok ürünlüdür; gizleme
+        if (hasMultipleProducts(current)) {
+          return null;
         }
         return current;
       }
