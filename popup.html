@@ -209,6 +209,13 @@
       color: var(--text-muted);
     }
 
+    .stat-notice {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
     /* Alt Bilgi */
     .footer {
       text-align: center;
@@ -259,7 +266,8 @@
     <!-- Büyük & Ortalanmış Güncel Sayaç Kartı -->
     <div class="card stat-card">
       <div class="stat-number" id="countDisplay">–</div>
-      <div class="stat-label">Filtrelenen Yerel Ürün</div>
+      <div class="stat-label" id="countLabel">Filtrelenen Yerel Ürün</div>
+      <div class="stat-notice" id="temuNotice" hidden>Filtre yalnızca Temu sayfalarında çalışır.</div>
     </div>
   </div>
 

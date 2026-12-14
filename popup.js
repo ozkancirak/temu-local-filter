@@ -3,6 +3,8 @@
 const toggleFilter = document.getElementById("toggleFilter");
 const modeGroup = document.getElementById("modeGroup");
 const countDisplay = document.getElementById("countDisplay");
+const countLabel = document.getElementById("countLabel");
+const temuNotice = document.getElementById("temuNotice");
 const contentArea = document.getElementById("contentArea");
 
 // Başlangıç ayarlarını yükle
@@ -30,36 +32,84 @@ chrome.storage.sync.get(
 // Aktif sekmedeki gizlenen ürün sayısını öğren (Kesin sayı)
 let activeTabId;
 let hasLiveCount = false;
+// null: sekme URL'si yok (bilinmiyor), true: Temu sayfası, false: bilinen Temu dışı sayfa
+let tabIsTemu = null;
+
+function isTemuUrl(url) {
+  try {
+    const { protocol, hostname } = new URL(url);
+    const host = hostname.replace(/\.$/, "");
+    return (
+      (protocol === "http:" || protocol === "https:") &&
+      (host === "temu.com" || host.endsWith(".temu.com"))
+    );
+  } catch {
+    return false;
+  }
+}
+
+function showNotice() {
+  countDisplay.hidden = true;
+  countLabel.hidden = true;
+  temuNotice.hidden = false;
+}
+
+function showCount(text) {
+  countDisplay.hidden = false;
+  countLabel.hidden = false;
+  temuNotice.hidden = true;
+  countDisplay.textContent = text;
+}
 
 // Popup açıkken aktif sekmeden gelen canlı güncellemeleri dinle
 chrome.runtime.onMessage.addListener((message, sender) => {
   if (
     !activeTabId ||
+    tabIsTemu === false ||
     message?.action !== "UPDATE_COUNT" ||
     sender?.tab?.id !== activeTabId ||
     typeof message.count !== "number"
   )
     return;
   hasLiveCount = true;
-  countDisplay.textContent = message.count.toString();
+  // URL yokken gelen canlı sayı, sekmenin Temu olduğunu kanıtlar
+  // (içerik betiği yalnızca Temu eşleşmelerinde çalışır).
+  tabIsTemu = true;
+  showCount(message.count.toString());
 });
 
 chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-  activeTabId = tabs[0]?.id;
-  if (activeTabId) {
-    chrome.tabs.sendMessage(activeTabId, { action: "GET_COUNT" }, (response) => {
-      // Canlı güncelleme geldiyse geç gelen yanıt onu ezmemeli
-      if (hasLiveCount) return;
-      if (!chrome.runtime.lastError && response && typeof response.count === "number") {
-        countDisplay.textContent = response.count.toString();
-      } else {
-        chrome.action.getBadgeText({ tabId: activeTabId }, (badgeText) => {
-          if (hasLiveCount) return;
-          countDisplay.textContent = badgeText || "0";
-        });
-      }
-    });
+  const tab = tabs?.[0];
+  activeTabId = tab?.id;
+  if (!activeTabId) {
+    showNotice();
+    return;
   }
+  if (typeof tab.url === "string" && tab.url) {
+    tabIsTemu = isTemuUrl(tab.url);
+    if (!tabIsTemu) {
+      showNotice();
+      return;
+    }
+  } else {
+    // Ek izin alınmadığından host izni olmayan sayfalarda URL gelmez.
+    // Uyarıyı göster; geçerli canlı sayı gelirse sayaçla kurtar.
+    showNotice();
+  }
+  chrome.tabs.sendMessage(activeTabId, { action: "GET_COUNT" }, (response) => {
+    // Canlı güncelleme geldiyse geç gelen yanıt onu ezmemeli
+    if (hasLiveCount) return;
+    if (!chrome.runtime.lastError && response && typeof response.count === "number") {
+      tabIsTemu = true;
+      showCount(response.count.toString());
+    } else if (tabIsTemu) {
+      // Rozet yedeği yalnızca Temu olduğu bilinen sekmede kullanılır.
+      chrome.action.getBadgeText({ tabId: activeTabId }, (badgeText) => {
+        if (hasLiveCount) return;
+        showCount(badgeText || "0");
+      });
+    }
+  });
 });
 
 // Aç/Kapa anahtarı değiştiğinde
