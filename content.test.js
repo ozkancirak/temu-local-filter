@@ -127,7 +127,8 @@ function createEnv(setup) {
     documentElement: {},
     readyState: "complete",
     addEventListener: () => {},
-    querySelectorAll: (sel) => (sel === "[data-temu-filtered]" ? [...filtered] : [])
+    // Gerçek belgede sorgu yalnızca bağlı düğümleri döndürür
+    querySelectorAll: (sel) => (sel === "[data-temu-filtered]" ? [...filtered].filter((el) => el.isConnected) : [])
   };
 
   class MutationObserverMock {
@@ -186,6 +187,12 @@ function createEnv(setup) {
     cbs.forEach((cb) => cb());
   };
 
+  // Gözlenecek kayıtları uygular ve debounce'u anında çalıştırır
+  const notify = (records) => {
+    observerInstance.cb(records);
+    flushTimers();
+  };
+
   return {
     ...tree,
     classes: tree.card ? tree.card.classes : new Set(),
@@ -193,10 +200,8 @@ function createEnv(setup) {
     sent,
     observeCount: () => observeCount,
     deliverStorage: (items) => storageCallback(items),
-    mutate: () => {
-      observerInstance.cb([{ type: "childList", addedNodes: [body] }]);
-      flushTimers();
-    }
+    notify,
+    mutate: () => notify([{ type: "childList", addedNodes: [body], removedNodes: [] }])
   };
 }
 
@@ -219,6 +224,18 @@ function assertHidden(el) {
 function assertNotHidden(el) {
   assert.ok(!el.classes.has("temu-local-hidden"), "kapsayıcı gizlenmemeli");
   assert.ok(!el.attrs.has("data-temu-filtered"), "kapsayıcı işaretlenmemeli");
+}
+
+function lastCount(env) {
+  return env.sent[env.sent.length - 1].count;
+}
+
+// Öğeyi ağaçtan koparır (gerçek DOM'daki kaldırma gibi)
+function detach(el) {
+  const parent = el.parentElement;
+  if (parent) parent.children.splice(parent.children.indexOf(el), 1);
+  el.parentElement = null;
+  el.isConnected = false;
 }
 
 test("kayıtlı ayarlar gelmeden filtrelemez; kapalıyken hiç filtrelemez", () => {
@@ -347,4 +364,145 @@ test("fallback aynı ürüne tekrarlanan bağlantılarda tek kartı gizler", () 
 
   assertHidden(env.card);
   assert.equal(env.sent[0].count, 1);
+});
+
+test("etkilenmeyen kart yeniden taranmaz; metni değişen kart temizlenir ve yeniden filtrelenir", () => {
+  const env = createEnv((makeEl) => {
+    const grid = makeEl({ display: "grid" });
+    const mk = (href) => {
+      const badge = makeEl({ tag: "span", text: "Yerel" });
+      const card = makeEl({ className: "goods-item" });
+      card.appendChild(badge);
+      card.appendChild(makeEl({ tag: "a", href }));
+      grid.appendChild(card);
+      return { card, badge };
+    };
+    const a = mk(LINK_111);
+    const b = mk(LINK_222);
+    const body = makeEl({ tag: "body" });
+    body.appendChild(grid);
+    return { body, grid, cardA: a.card, badgeA: a.badge, cardB: b.card, badgeB: b.badge };
+  });
+
+  env.deliverStorage({ enabled: true, mode: "hide" });
+  assertHidden(env.cardA);
+  assertHidden(env.cardB);
+  assert.equal(lastCount(env), 2);
+
+  // Etkilenmeyen kartın taranıp taranmadığını say
+  let scansA = 0;
+  const origQueryA = env.cardA.querySelectorAll;
+  env.cardA.querySelectorAll = (sel) => {
+    scansA++;
+    return origQueryA(sel);
+  };
+
+  // Yalnızca B kartının etiket metni değişir
+  env.badgeB.textContent = "İthal";
+  env.notify([{ type: "characterData", target: env.badgeB }]);
+
+  assert.equal(scansA, 0, "etkilenmeyen kart yeniden taranmamalı");
+  assertHidden(env.cardA);
+  assertNotHidden(env.cardB);
+  assert.equal(lastCount(env), 1);
+
+  // Metin yeniden yerel olursa kart yeniden filtrelenir
+  env.badgeB.textContent = "Yerel";
+  env.notify([{ type: "characterData", target: env.badgeB }]);
+
+  assert.equal(scansA, 0, "etkilenmeyen kart yeniden taranmamalı");
+  assertHidden(env.cardB);
+  assert.equal(lastCount(env), 2);
+});
+
+test("etiketi kaldırılan kart temizlenir ve sayaç düşer", () => {
+  const env = createEnv((makeEl) => {
+    const badge = makeEl({ tag: "span", text: "Yerel" });
+    const card = makeEl({ className: "goods-item" });
+    card.appendChild(badge);
+    card.appendChild(makeEl({ tag: "a", href: LINK_111 }));
+    const body = makeEl({ tag: "body" });
+    body.appendChild(card);
+    return { body, card, badge };
+  });
+
+  env.deliverStorage({ enabled: true, mode: "hide" });
+  assertHidden(env.card);
+  assert.equal(lastCount(env), 1);
+
+  detach(env.badge);
+  env.notify([{ type: "childList", target: env.card, addedNodes: [], removedNodes: [env.badge] }]);
+
+  assertNotHidden(env.card);
+  assert.equal(lastCount(env), 0);
+});
+
+test("kart kaldırıldığında sayaç güncellenir", () => {
+  const env = createEnv((makeEl) => {
+    const grid = makeEl({ display: "grid" });
+    const cardA = makeProduct(makeEl, { local: true, links: [LINK_111] });
+    const cardB = makeProduct(makeEl, { local: true, links: [LINK_222] });
+    grid.appendChild(cardA);
+    grid.appendChild(cardB);
+    const body = makeEl({ tag: "body" });
+    body.appendChild(grid);
+    return { body, grid, cardA, cardB };
+  });
+
+  env.deliverStorage({ enabled: true, mode: "hide" });
+  assertHidden(env.cardA);
+  assertHidden(env.cardB);
+  assert.equal(lastCount(env), 2);
+
+  const queryGrid = env.grid.querySelectorAll;
+  let scans = 0;
+  env.grid.querySelectorAll = (selector) => {
+    scans++;
+    return queryGrid(selector);
+  };
+  detach(env.cardB);
+  env.notify([{ type: "childList", target: env.grid, addedNodes: [], removedNodes: [env.cardB] }]);
+
+  assert.equal(scans, 0, "kart silinince liste yeniden taranmamalı");
+  assertHidden(env.cardA);
+  assert.equal(lastCount(env), 1);
+});
+
+test("yeniden eklenen kart güncel içeriğiyle denetlenir", () => {
+  const env = createEnv((makeEl) => {
+    const mk = (href) => {
+      const badge = makeEl({ tag: "span", text: "Yerel" });
+      const card = makeEl({ className: "goods-item" });
+      card.appendChild(badge);
+      card.appendChild(makeEl({ tag: "a", href }));
+      return { card, badge };
+    };
+    const kept = mk(LINK_111);
+    const reused = mk(LINK_222);
+    const body = makeEl({ tag: "body" });
+    body.appendChild(kept.card);
+    body.appendChild(reused.card);
+    return { body, cardKept: kept.card, badgeKept: kept.badge, cardReused: reused.card, badgeReused: reused.badge };
+  });
+
+  env.deliverStorage({ enabled: true, mode: "hide" });
+  assertHidden(env.cardKept);
+  assertHidden(env.cardReused);
+  assert.equal(lastCount(env), 2);
+
+  // Koparılıp yeniden kullanılırken birinin içeriği değişir, ötekininki aynı kalır
+  detach(env.cardKept);
+  detach(env.cardReused);
+  env.badgeReused.textContent = "İthal";
+  env.body.appendChild(env.cardKept);
+  env.cardKept.isConnected = true;
+  env.body.appendChild(env.cardReused);
+  env.cardReused.isConnected = true;
+  env.notify([
+    { type: "childList", target: env.body, addedNodes: [env.cardKept, env.cardReused], removedNodes: [] }
+  ]);
+
+  assertHidden(env.cardKept);
+  assertNotHidden(env.cardReused);
+  assert.equal(lastCount(env), 1);
 });

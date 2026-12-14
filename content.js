@@ -138,20 +138,28 @@
     return els.filter((el) => el.children.length === 0 && isLocalBadgeText(el.textContent));
   }
 
+  const FILTERED = "[data-temu-filtered]";
+
   // Filtreleme fonksiyonu: yalnızca verilen köklerin altını tarar
   function runFilter(roots = [document.body]) {
     if (!settingsLoaded || !config.enabled) return;
 
+    // Değişen düğümü kapsayan veya yeniden eklenen kartları bir kez denetle.
+    const affected = new Set();
     roots.forEach((root) => {
+      const parentCard = root.closest(FILTERED);
+      if (parentCard) affected.add(parentCard);
+      root.querySelectorAll(FILTERED).forEach((card) => affected.add(card));
       findLocalBadges(root).forEach((el) => {
         const card = findProductCard(el);
-        if (card) applyCardStyle(card);
-        else console.debug("[temu-local-filter] ürün kartı bulunamadı", el);
+        if (card) {
+          applyCardStyle(card);
+          affected.delete(card);
+        } else console.debug("[temu-local-filter] ürün kartı bulunamadı", el);
       });
     });
 
-    // Yeniden kullanılan kartlar artık yerel değilse temizle
-    document.querySelectorAll("[data-temu-filtered]").forEach((card) => {
+    affected.forEach((card) => {
       if (findLocalBadges(card).length === 0) clearCardStyle(card);
     });
     updateStats();
@@ -212,8 +220,14 @@
     if (!settingsLoaded || !config.enabled) return;
 
     records.forEach((r) => {
-      if (r.type === "childList") r.addedNodes.forEach(queueNode);
-      else queueNode(r.target);
+      if (r.type === "childList") {
+        r.addedNodes.forEach(queueNode);
+        // Kart silinirse sayaç güncellemesi yeterli. Etiket silinirse kartı denetle.
+        if (r.removedNodes?.length) {
+          const card = r.target.closest(FILTERED);
+          if (card) pending.add(card);
+        }
+      } else queueNode(r.target);
     });
 
     clearTimeout(debounceTimer);
