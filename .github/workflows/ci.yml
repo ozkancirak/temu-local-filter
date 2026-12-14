@@ -32,11 +32,13 @@ jobs:
 
       - name: Check JavaScript Syntax
         run: |
-          node --check badge.js content.js background.js popup.js
+          for file in *.js; do
+            node --check "$file" || exit 1
+          done
           echo "All JavaScript files have valid syntax"
 
-      - name: Run Badge Tests
-        run: node badge.test.js
+      - name: Run Extension Tests
+        run: node --test
 
       - name: Verify Required Icons
         run: |
