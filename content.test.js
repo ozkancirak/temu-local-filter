@@ -201,6 +201,10 @@ function createEnv(setup) {
     observeCount: () => observeCount,
     deliverStorage: (items) => storageCallback(items),
     notify,
+    // Zamanlayıcıları çalıştırmadan observer'ı çağırır (sürekli mutation senaryosu)
+    notifyOnly: (records) => observerInstance.cb(records),
+    flushTimers,
+    timerIds: () => [...timers.keys()],
     mutate: () => notify([{ type: "childList", addedNodes: [body], removedNodes: [] }])
   };
 }
@@ -504,5 +508,56 @@ test("yeniden eklenen kart güncel içeriğiyle denetlenir", () => {
 
   assertHidden(env.cardKept);
   assertNotHidden(env.cardReused);
+  assert.equal(lastCount(env), 1);
+});
+
+test("sürekli mutation'lar ilk zamanlayıcıyı yeniden başlatmaz; sonraki grup da işlenir", () => {
+  const env = createEnv((makeEl) => {
+    const grid = makeEl({ display: "grid" });
+    const mk = (href) => {
+      const badge = makeEl({ tag: "span", text: "Yerel" });
+      const card = makeEl({ className: "goods-item" });
+      card.appendChild(badge);
+      card.appendChild(makeEl({ tag: "a", href }));
+      grid.appendChild(card);
+      return { card, badge };
+    };
+    const a = mk(LINK_111);
+    const b = mk(LINK_222);
+    const body = makeEl({ tag: "body" });
+    body.appendChild(grid);
+    return { body, cardA: a.card, badgeA: a.badge, cardB: b.card, badgeB: b.badge };
+  });
+
+  env.deliverStorage({ enabled: true, mode: "hide" });
+  assertHidden(env.cardA);
+  assertHidden(env.cardB);
+  assert.equal(lastCount(env), 2);
+
+  // Sürekli mutation: ilk zamanlayıcı yeniden başlatılmamalı, ikisi de toplu işlenmeli
+  env.badgeA.textContent = "İthal";
+  env.notifyOnly([{ type: "characterData", target: env.badgeA }]);
+  const firstTimer = env.timerIds()[0];
+  assert.ok(firstTimer !== undefined);
+  env.badgeB.textContent = "İthal";
+  env.notifyOnly([{ type: "characterData", target: env.badgeB }]);
+  env.notifyOnly([{ type: "characterData", target: env.badgeA }]);
+  assert.deepEqual(env.timerIds(), [firstTimer], "tek zamanlayıcı, ilk mutation'dan");
+  assertHidden(env.cardA);
+  assertHidden(env.cardB);
+
+  env.flushTimers();
+  assertNotHidden(env.cardA);
+  assertNotHidden(env.cardB);
+  assert.equal(lastCount(env), 0);
+
+  // Sıfırlandıktan sonra sonraki grup yeni zamanlayıcıyla işlenir
+  env.badgeA.textContent = "Yerel";
+  env.notifyOnly([{ type: "characterData", target: env.badgeA }]);
+  assert.equal(env.timerIds().length, 1);
+  assert.notEqual(env.timerIds()[0], firstTimer);
+  env.flushTimers();
+  assertHidden(env.cardA);
+  assertNotHidden(env.cardB);
   assert.equal(lastCount(env), 1);
 });

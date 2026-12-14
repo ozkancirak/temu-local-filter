@@ -230,9 +230,12 @@
       } else queueNode(r.target);
     });
 
-    clearTimeout(debounceTimer);
+    // İlk mutation'ın 120ms zamanlayıcısı sürerken yeniden başlatma;
+    // sürekli mutation'larda filtreleme aç kalmasın, kayıtlar toplu işlensin
+    if (debounceTimer !== null) return;
     debounceTimer = setTimeout(() => {
       window.requestAnimationFrame(() => {
+        debounceTimer = null;
         const roots = [...pending].filter((el) => el.isConnected);
         pending.clear();
         runFilter(roots);
