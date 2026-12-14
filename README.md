@@ -33,14 +33,12 @@
 
 ### Chrome / Edge / Brave
 
-1. [**Buraya tıklayarak eklentiyi (.zip) indirin**](https://github.com/ozkancirak/temu-local-filter/releases/download/v1.0.2/temu-local-filter-v1.0.2.zip) ve arşivden bir klasöre çıkartın.
+1. [**Buraya tıklayarak eklentiyi (.zip) indirin**](https://github.com/ozkancirak/temu-local-filter/releases/download/v1.0.3/temu-local-filter-v1.0.3.zip) ve arşivden bir klasöre çıkartın.
 2. Tarayıcınızda uzantılar sayfasını açın:
    - Chrome: `chrome://extensions`
    - Edge: `edge://extensions`
 3. Sağ üstteki **Geliştirici modu** anahtarını etkinleştirin.
 4. **Paketlenmemiş öğe yükle** butonuna tıklayarak arşivden çıkardığınız klasörü seçin.
-
-> İndirme bağlantısı v1.0.2 paketine gider. Yukarıda anlatılan özelliklerin bazıları henüz yalnızca bu depodaki güncel kaynak kodda bulunur.
 
 ## Geliştirme
 
